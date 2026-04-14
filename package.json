@@ -1,0 +1,51 @@
+{
+  "name": "chrome-devtools-pattern-detector",
+  "version": "1.0.4",
+  "type": "module",
+  "description": "MCP server that adds a pattern detection intelligence layer on top of Chrome DevTools MCP. Detects repeated console errors, slow/failed network requests, Core Web Vitals regressions, broken resource loads, and memory leaks — with actionable suggestions.",
+  "main": "mcp-server.js",
+  "bin": {
+    "chrome-devtools-pattern-detector": "mcp-server.js"
+  },
+  "files": [
+    "mcp-server.js",
+    "mcp-integration.js",
+    "test-page.html",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "start": "node mcp-server.js",
+    "test:smoke": "node smoke-test-rpc.js",
+    "test:live:p4": "node live-test-p4.mjs",
+    "test:live:p6": "node live-test-p6.mjs"
+  },
+  "keywords": [
+    "mcp",
+    "chrome-devtools",
+    "pattern-detection",
+    "observability",
+    "console-errors",
+    "web-vitals",
+    "memory-leak",
+    "network-monitoring",
+    "sdet",
+    "ai-tools"
+  ],
+  "author": "jptrp",
+  "license": "MIT",
+  "homepage": "https://github.com/jptrp/chrome-devtools-pattern-detector#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jptrp/chrome-devtools-pattern-detector.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jptrp/chrome-devtools-pattern-detector/issues"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

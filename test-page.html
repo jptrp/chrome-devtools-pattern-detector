@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pattern Detector Test Page</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        h1 {
+            color: #333;
+        }
+        .test-section {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        #log {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            padding: 15px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            max-height: 300px;
+            overflow-y: auto;
+            margin-top: 20px;
+        }
+        .error { color: #f48771; }
+        .success { color: #89d185; }
+    </style>
+</head>
+<body>
+    <h1>🧪 Chrome DevTools Pattern Detector Test Page</h1>
+    
+    <div class="test-section">
+        <h2>Generate Console Errors</h2>
+        <p>Click these buttons to generate various console errors that the Pattern Detector should detect:</p>
+        
+        <button onclick="triggerNullError()">Trigger Null Property Error (5x)</button>
+        <button onclick="triggerUndefinedError()">Trigger Undefined Error (3x)</button>
+        <button onclick="triggerNetworkError()">Trigger Network Error (4x)</button>
+        <button onclick="triggerTimeoutError()">Trigger Timeout Error (2x)</button>
+        <button onclick="clearLog()">Clear Log</button>
+    </div>
+    
+    <div class="test-section">
+        <h2>Generate Failed Network Requests (Pattern #3)</h2>
+        <p>Trigger 4xx/5xx responses. The page fetch interceptor records status codes in <code>window.__networkLog</code>:</p>
+        <button onclick="triggerFailedRequests()">Trigger Failed Requests (4×404, 2×500, 2×403)</button>
+    </div>
+
+    <div class="test-section">
+        <h2>Generate Slow Network Requests (Pattern #2)</h2>
+        <p>Simulate slow API endpoints so Resource Timing data appears in DevTools Network panel:</p>
+        <button onclick="triggerSlowRequests()">Trigger Slow Requests (4x, ~2.5s each)</button>
+        <button onclick="showResourceTimings()">Show Resource Timings (console.log)</button>
+    </div>
+
+    <div class="test-section">
+        <h2>Simulate Performance Degradation (Pattern #4)</h2>
+        <p>Inflates <code>window.__webVitals</code> to simulate a regression vs the stored baseline:</p>
+        <button onclick="simulatePerformanceDegradation()">Simulate Degradation (+2s LCP, +1s FCP, +0.25 CLS)</button>
+    </div>
+
+    <div class="test-section">
+        <h2>Trigger Resource Load Failures (Pattern #5)</h2>
+        <p>Injects broken <code>&lt;img&gt;</code>, <code>&lt;link&gt;</code>, and <code>&lt;script&gt;</code> elements. Errors are captured in <code>window.__resourceErrors</code>:</p>
+        <button onclick="triggerResourceFailures()">Trigger Resource Failures (3×img, 2×css, 2×script)</button>
+    </div>
+
+    <div class="test-section">
+        <h2>Simulate Memory Leak (Pattern #6)</h2>
+        <p>Allocates detached DOM nodes and closure-retained arrays into <code>window.__memoryLeakStore</code>. Take snapshots before and after to observe heap growth:</p>
+        <button onclick="simulateMemoryLeak()">Simulate Memory Leak (~25MB)</button>
+        <button onclick="window.__recordMemorySnapshot()">Take Memory Snapshot</button>
+        <p id="snapshotCount" style="color:#888;font-size:0.9em;">Snapshots taken: 0</p>
+    </div>
+
+    <div class="test-section">
+        <h2>Expected Patterns</h2>
+        <ul>
+            <li><strong>Console Pattern 1:</strong> TypeError: Cannot read property 'id' of undefined (5 occurrences)</li>
+            <li><strong>Console Pattern 2:</strong> ReferenceError: nonExistentVar is not defined (3 occurrences)</li>
+            <li><strong>Console Pattern 3:</strong> NetworkError: Failed to fetch user data (4 occurrences)</li>
+            <li><strong>Network Pattern 2:</strong> Slow endpoint /api/slow-data avg ~2.5s over 4 requests</li>
+            <li><strong>Network Pattern 3:</strong> Failed requests — httpbin.org/status/404 (4x), /status/500 (2x), /status/403 (2x)</li>
+            <li><strong>Perf Pattern 4:</strong> LCP/FCP/CLS regression vs baseline after "Simulate Degradation"</li>
+            <li><strong>Resource Pattern 5:</strong> Broken assets &mdash; missing-logo.png (3x), missing-styles.css (2x), missing-analytics.js (2x)</li>
+            <li><strong>Memory Pattern 6:</strong> JS heap growth after clicking &ldquo;Simulate Memory Leak&rdquo; ×1-2 and taking snapshots before/after</li>
+        </ul>
+        <p><em>Timeout error only appears 2x, below the default threshold of 3</em></p>
+    </div>
+    
+    <div class="test-section">
+        <h2>Console Log Monitor</h2>
+        <div id="log">
+            <div class="success">Ready to test! Open DevTools Console to see errors in real-time.</div>
+        </div>
+    </div>
+    
+    <script>
+        const logDiv = document.getElementById('log');
+        
+        function addLog(message, isError = false) {
+            const entry = document.createElement('div');
+            entry.className = isError ? 'error' : 'success';
+            entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            logDiv.appendChild(entry);
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+        
+        function clearLog() {
+            logDiv.innerHTML = '<div class="success">Log cleared. Ready for new tests.</div>';
+        }
+        
+        // Null property error
+        function triggerNullError() {
+            addLog('Triggering null property errors (5x)...', false);
+            for (let i = 0; i < 5; i++) {
+                setTimeout(() => {
+                    try {
+                        const user = null;
+                        console.log(user.id); // Will throw error
+                    } catch (e) {
+                        console.error(e.message);
+                        addLog(`Error ${i + 1}/5: ${e.message}`, true);
+                    }
+                }, i * 500);
+            }
+        }
+        
+        // Undefined variable error
+        function triggerUndefinedError() {
+            addLog('Triggering undefined errors (3x)...', false);
+            for (let i = 0; i < 3; i++) {
+                setTimeout(() => {
+                    try {
+                        console.log(nonExistentVar); // Will throw error
+                    } catch (e) {
+                        console.error(e.message);
+                        addLog(`Error ${i + 1}/3: ${e.message}`, true);
+                    }
+                }, i * 500);
+            }
+        }
+        
+        // Network error simulation
+        function triggerNetworkError() {
+            addLog('Triggering network errors (4x)...', false);
+            for (let i = 0; i < 4; i++) {
+                setTimeout(() => {
+                    fetch('https://nonexistent-api-endpoint-12345.com/users')
+                        .catch(e => {
+                            const message = 'NetworkError: Failed to fetch user data';
+                            console.error(message);
+                            addLog(`Error ${i + 1}/4: ${message}`, true);
+                        });
+                }, i * 600);
+            }
+        }
+        
+        // Timeout error simulation
+        function triggerTimeoutError() {
+            addLog('Triggering timeout errors (2x)...', false);
+            for (let i = 0; i < 2; i++) {
+                setTimeout(() => {
+                    const message = 'Error: Operation timeout after 5000ms';
+                    console.error(message);
+                    addLog(`Error ${i + 1}/2: ${message}`, true);
+                }, i * 700);
+            }
+        }
+        
+        // Slow network requests simulation (Pattern #2)
+        // Uses httpbin.org /delay endpoint which waits N seconds before responding
+        async function triggerSlowRequests() {
+            addLog('Triggering slow requests (4x, ~2.5s each via httpbin delay)...', false);
+            const endpoint = 'https://httpbin.org/delay/2';
+            for (let i = 0; i < 4; i++) {
+                const start = performance.now();
+                fetch(endpoint)
+                    .then(res => {
+                        const duration = Math.round(performance.now() - start);
+                        addLog(`Request ${i + 1}/4 to ${endpoint} completed in ${duration}ms`, false);
+                    })
+                    .catch(e => {
+                        addLog(`Request ${i + 1}/4 failed: ${e.message}`, true);
+                    });
+                await new Promise(r => setTimeout(r, 300));
+            }
+            addLog('All slow requests fired — open DevTools Network tab or click "Show Resource Timings"', false);
+        }
+
+        // Log Resource Timing API data to console so the MCP server can observe it
+        function showResourceTimings() {
+            const entries = performance.getEntriesByType('resource');
+            if (entries.length === 0) {
+                addLog('No resource timing entries yet. Trigger slow requests first.', true);
+                return;
+            }
+            const slow = entries.filter(e => e.duration > 500);
+            console.log('[PatternDetector] Resource Timing Snapshot', JSON.stringify(
+                slow.map(e => ({
+                    url: e.name,
+                    duration: Math.round(e.duration),
+                    type: e.initiatorType,
+                })),
+                null, 2
+            ));
+            addLog(`Logged ${slow.length} slow resource entries to console (>${500}ms). Check DevTools Console.`, false);
+        }
+
+        // Memory snapshot tracker (Pattern #6)
+        window.__memorySnapshots = window.__memorySnapshots || [];
+        window.__memoryLeakStore = window.__memoryLeakStore || [];
+        window.__allocatedLeakMb = window.__allocatedLeakMb || 0;
+
+        window.__recordMemorySnapshot = function() {
+            try {
+                const mem = window.performance && window.performance.memory;
+                const snap = {
+                    usedBytes: mem ? mem.usedJSHeapSize : 0,
+                    totalBytes: mem ? mem.totalJSHeapSize : 0,
+                    allocatedMb: window.__allocatedLeakMb,
+                    timestamp: new Date().toISOString(),
+                };
+                window.__memorySnapshots.push(snap);
+                const allocMb = snap.allocatedMb.toFixed(0);
+                const usedMb = mem ? (snap.usedBytes / (1024 * 1024)).toFixed(1) : 'n/a';
+                addLog('Memory snapshot #' + window.__memorySnapshots.length + ': JS heap ' + usedMb + 'MB | tracked alloc ' + allocMb + 'MB', false);
+                const counter = document.getElementById('snapshotCount');
+                if (counter) counter.textContent = 'Snapshots taken: ' + window.__memorySnapshots.length;
+            } catch(e) {
+                addLog('Error taking memory snapshot: ' + e.message, true);
+            }
+        };
+
+        function simulateMemoryLeak() {
+            // Allocate ~25MB: large string buffer + detached DOM tree
+            // Track in window.__allocatedLeakMb since performance.memory is quantized (~8MB buckets)
+            const NODES = 10000;
+            const leakBatch = [];
+            for (let i = 0; i < NODES; i++) {
+                const el = document.createElement('div');
+                el.textContent = 'leak-node-' + i + '-' + new Array(400).join('x');
+                leakBatch.push(el); // retained, never appended to DOM
+            }
+            const bigBuffer = new Array(200000).fill(null).map((_, i) => 'memory-leak-data-block-' + i + '-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
+            window.__memoryLeakStore.push({ nodes: leakBatch, data: bigBuffer });
+            window.__allocatedLeakMb += 25;
+            addLog('Leak batch ' + window.__memoryLeakStore.length + ' allocated (~25MB). Tracked total: ' + window.__allocatedLeakMb + 'MB. Take a snapshot!', false);
+        }
+
+        // Resource load error listener (Pattern #5)
+        // Capturing phase so it catches errors on <img>, <link>, <script> before they reach the element
+        window.__resourceErrors = window.__resourceErrors || [];
+        window.addEventListener('error', (e) => {
+            if (e.target && e.target !== window) {
+                const url = e.target.src || e.target.href || 'unknown';
+                if (typeof url === 'string' && url !== 'unknown') {
+                    window.__resourceErrors.push({
+                        url,
+                        tagName: e.target.tagName || 'UNKNOWN',
+                        timestamp: new Date().toISOString(),
+                    });
+                }
+            }
+        }, true); // true = capturing phase
+
+        // Web Vitals observers (Pattern #4)
+        // PerformanceObserver must be installed at page load to capture LCP/FCP/CLS
+        window.__webVitals = { lcp: null, fcp: null, cls: 0, ttfb: null, timestamp: null };
+        try {
+            new PerformanceObserver((list) => {
+                const entries = list.getEntries();
+                const last = entries[entries.length - 1];
+                window.__webVitals.lcp = Math.round(last.startTime);
+                window.__webVitals.timestamp = new Date().toISOString();
+            }).observe({ type: 'largest-contentful-paint', buffered: true });
+        } catch {}
+        try {
+            new PerformanceObserver((list) => {
+                for (const entry of list.getEntries()) {
+                    if (!entry.hadRecentInput) {
+                        window.__webVitals.cls = Math.round((window.__webVitals.cls + entry.value) * 1000) / 1000;
+                    }
+                }
+            }).observe({ type: 'layout-shift', buffered: true });
+        } catch {}
+        try {
+            new PerformanceObserver((list) => {
+                for (const entry of list.getEntries()) {
+                    if (entry.name === 'first-contentful-paint') {
+                        window.__webVitals.fcp = Math.round(entry.startTime);
+                    }
+                }
+            }).observe({ type: 'paint', buffered: true });
+        } catch {}
+        const _navEntries = performance.getEntriesByType('navigation');
+        if (_navEntries.length > 0) {
+            window.__webVitals.ttfb = Math.round(_navEntries[0].responseStart - _navEntries[0].requestStart);
+            if (!window.__webVitals.timestamp) window.__webVitals.timestamp = new Date().toISOString();
+        }
+
+        // Fetch interceptor: records all request outcomes in window.__networkLog
+        // Used by Pattern #3 detect_failed_requests via evaluate_script
+        window.__networkLog = window.__networkLog || [];
+        const _originalFetch = window.fetch;
+        window.fetch = async function(url, options = {}) {
+            const method = (options.method || 'GET').toUpperCase();
+            const start = performance.now();
+            try {
+                const res = await _originalFetch(url, options);
+                window.__networkLog.push({
+                    url: typeof url === 'string' ? url : url.toString(),
+                    method,
+                    status: res.status,
+                    timestamp: new Date().toISOString(),
+                    duration: Math.round(performance.now() - start),
+                });
+                return res;
+            } catch (err) {
+                window.__networkLog.push({
+                    url: typeof url === 'string' ? url : url.toString(),
+                    method,
+                    status: 0,
+                    timestamp: new Date().toISOString(),
+                    duration: Math.round(performance.now() - start),
+                    error: err.message,
+                });
+                throw err;
+            }
+        };
+
+        // Failed requests (Pattern #3)
+        async function triggerFailedRequests() {
+            addLog('Triggering failed requests (4×404, 2×500, 2×403 via httpbin)...', false);
+            const targets = [
+                { url: 'https://httpbin.org/status/404', count: 4 },
+                { url: 'https://httpbin.org/status/500', count: 2 },
+                { url: 'https://httpbin.org/status/403', count: 2 },
+            ];
+            for (const { url, count } of targets) {
+                for (let i = 0; i < count; i++) {
+                    fetch(url)
+                        .then(res => addLog(`${res.status} from ${url.split('/').pop()}`, res.ok ? false : true))
+                        .catch(e => addLog(`Network error: ${e.message}`, true));
+                    await new Promise(r => setTimeout(r, 150));
+                }
+            }
+            addLog('All failed requests fired — run detect_failed_requests to analyze', false);
+        }
+
+        // Resource failure trigger (Pattern #5)
+        // Uses local missing paths — fail instantly without network round-trip
+        async function triggerResourceFailures() {
+            addLog('Injecting broken resource loads (3×img, 2×css, 2×script)...', false);
+            // 3× same broken image (unique query param forces separate requests; normalizeUrl strips it for grouping)
+            for (let i = 0; i < 3; i++) {
+                const img = document.createElement('img');
+                img.src = './assets/missing-logo.png?t=' + i;
+                img.style.display = 'none';
+                document.body.appendChild(img);
+                await new Promise(r => setTimeout(r, 80));
+            }
+            // 2× broken CSS
+            for (let i = 0; i < 2; i++) {
+                const link = document.createElement('link');
+                link.rel = 'stylesheet';
+                link.href = './assets/missing-styles.css?t=' + i;
+                document.head.appendChild(link);
+                await new Promise(r => setTimeout(r, 80));
+            }
+            // 2× broken JS
+            for (let i = 0; i < 2; i++) {
+                const script = document.createElement('script');
+                script.src = './assets/missing-analytics.js?t=' + i;
+                document.head.appendChild(script);
+                await new Promise(r => setTimeout(r, 80));
+            }
+            addLog('Broken resources injected — run detect_resource_failures to analyze', false);
+        }
+
+        // Performance degradation simulation (Pattern #4)
+        function simulatePerformanceDegradation() {
+            window.__webVitals.lcp = (window.__webVitals.lcp || 1000) + 2000;
+            window.__webVitals.fcp = (window.__webVitals.fcp || 500) + 1000;
+            window.__webVitals.cls = Math.round(((window.__webVitals.cls || 0) + 0.25) * 1000) / 1000;
+            window.__webVitals.timestamp = new Date().toISOString();
+            addLog(`Vitals inflated — LCP: ${window.__webVitals.lcp}ms, FCP: ${window.__webVitals.fcp}ms, CLS: ${window.__webVitals.cls}`, false);
+            addLog('Run detect_performance_degradation again to see regressions vs baseline', false);
+        }
+
+        // Initial log
+        addLog('Test page loaded successfully', false);
+        addLog('Click buttons above to generate console errors', false);
+    </script>
+</body>
+</html>

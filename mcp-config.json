@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "chrome-devtools-pattern-detector": {
+      "command": "npx",
+      "args": ["-y", "chrome-devtools-pattern-detector"]
+    }
+  }
+}

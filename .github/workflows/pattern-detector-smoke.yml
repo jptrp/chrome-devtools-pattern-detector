@@ -1,0 +1,41 @@
+name: Pattern Detector Smoke
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "mcp-server.js"
+      - "mcp-integration.js"
+      - "smoke-test-rpc.js"
+      - "package.json"
+      - ".github/workflows/pattern-detector-smoke.yml"
+  pull_request:
+    paths:
+      - "mcp-server.js"
+      - "mcp-integration.js"
+      - "smoke-test-rpc.js"
+      - "package.json"
+      - ".github/workflows/pattern-detector-smoke.yml"
+
+jobs:
+  smoke:
+    name: MCP Tooling Smoke Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Run smoke test
+        run: npm run test:smoke
