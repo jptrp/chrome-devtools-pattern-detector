@@ -2,7 +2,7 @@
 
 An MCP server that groups repeated browser errors and slow or failed requests, compares page performance against a saved baseline, and flags approximate heap growth.
 
-**1.1.0 release candidate:** ordinary pages no longer need the demo's custom globals. Collection failures are reported as errors, and cached results are labeled explicitly.
+**New in 1.1.0:** ordinary pages no longer need the demo's custom globals. Collection failures are reported as errors, and cached results are labeled explicitly.
 
 ## Requirements and connection
 
@@ -20,14 +20,14 @@ For example, on macOS:
 
 Open the site you want to inspect in that Chrome instance. This dedicated profile is separate from your normal Chrome profile. Keep the debugging endpoint on localhost.
 
-For the local release candidate, configure your MCP client with an absolute checkout path:
+Configure your MCP client:
 
 ```json
 {
   "mcpServers": {
     "pattern-detector": {
-      "command": "node",
-      "args": ["/absolute/path/chrome-devtools-pattern-detector/mcp-server.js"],
+      "command": "npx",
+      "args": ["-y", "chrome-devtools-pattern-detector@1.1.0"],
       "env": {
         "PATTERN_DETECTOR_BROWSER_URL": "http://127.0.0.1:9222"
       }
@@ -36,7 +36,7 @@ For the local release candidate, configure your MCP client with an absolute chec
 }
 ```
 
-Run `npm ci` in the checkout first. Version 1.1.0 is not yet published; `npx chrome-devtools-pattern-detector` currently resolves the published version, not this candidate.
+For local development, run `npm ci` in the checkout and use `node` with the absolute path to `mcp-server.js` instead.
 
 ## Inspection workflow
 
