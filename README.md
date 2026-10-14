@@ -1,259 +1,110 @@
-# chrome-devtools-pattern-detector
+# Chrome DevTools Pattern Detector
 
-**Automatically detect errors, performance regressions, and memory leaks in your browser—and get actionable suggestions, not just raw DevTools data.**
+An MCP server that groups repeated browser errors and slow or failed requests, compares page performance against a saved baseline, and flags approximate heap growth.
 
-Built on top of [Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp), this MCP server adds a pattern detection layer that turns browser telemetry into real diagnoses.
+**1.1.0 release candidate:** ordinary pages no longer need the demo's custom globals. Collection failures are reported as errors, and cached results are labeled explicitly.
 
----
+## Requirements and connection
 
-## Why this matters
+- Node.js `^20.19.0 || ^22.12.0 || >=23` and npm/npx.
+- Chrome with a dedicated debugging profile, accessible on localhost.
+- The adapter runs the pinned `chrome-devtools-mcp@1.10.1` through npx. Its first invocation needs network access to install that package. Usage statistics and performance CrUX requests are disabled for this child process.
 
-Debugging today is reactive:
+For example, on macOS:
 
-- You scan logs manually
-- You guess which issues matter
-- You lose context when the tab closes
-
-This shifts debugging to proactive:
-
-- Problems are detected automatically
-- Patterns are grouped and quantified
-- You get a suggested next step immediately
-
-**The goal is simple: stop hunting for issues—start being told about them.**
-
----
-
-## Mental model
-
-```
-DevTools → Raw signals
-↓
-Pattern Detector → Finds issues
-↓
-Report → Explains + suggests fixes
+```sh
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+  --remote-debugging-port=9222 \
+  --user-data-dir="$HOME/Library/Application Support/pattern-detector-chrome"
 ```
 
----
+Open the site you want to inspect in that Chrome instance. This dedicated profile is separate from your normal Chrome profile. Keep the debugging endpoint on localhost.
 
-## Example
+For the local release candidate, configure your MCP client with an absolute checkout path:
 
-Ask your AI assistant:
-
-> Detect console error patterns on this page
-
-Get back:
-
-```
-⚠️  Repeated Console Error
-Message: TypeError: Cannot read properties of null (reading 'id')
-Count: 5 occurrences
-
-💡 Suggestion: Consider adding a null check before accessing .id
-```
-
----
-
-## What this is
-
-An MCP server that sits on top of Chrome DevTools and adds:
-
-- Pattern detection across runtime behavior
-- Automated grouping of repeated issues
-- Performance regression tracking (LCP, FCP, CLS)
-- Memory leak detection via heap growth
-- Actionable suggestions for every detected pattern
-
-Designed for **AI-assisted debugging workflows** (VS Code, Cursor, Claude Desktop via MCP).
-
----
-
-## What problems this solves
-
-**Without this:** You open DevTools, scan logs manually, guess whether that error is new or recurring, and lose context when you close the tab.
-
-**With this:**
-
-- **Catches flaky endpoints automatically** — repeated 4xx/5xx failures are grouped, counted, and flagged with status-specific suggestions (401 → auth issue, 404 → path mismatch, 500 → server error)
-- **Surfaces performance regressions without manual comparison** — LCP, FCP, and CLS are measured against a stored baseline so regressions are explicit, not eyeballed
-- **Identifies memory leaks before they become crashes** — heap growth is tracked across snapshots and flagged when it exceeds configurable thresholds
-- **Reduces cognitive load** — instead of reading raw telemetry, you get a diagnosis and a next step
-
-The goal is to shift from *noticing problems* to *being told about them*.
-
----
-
-## 7 detection tools
-
-| Tool | What it detects |
-|---|---|
-| `detect_console_patterns` | Same error message repeating ≥ threshold times |
-| `detect_network_patterns` | Endpoints consistently slow (avg > 2s) |
-| `detect_failed_requests` | Endpoints returning 4xx/5xx repeatedly |
-| `detect_performance_degradation` | LCP / FCP / CLS regression vs a stored baseline |
-| `detect_resource_failures` | Broken image, CSS, or JS asset loads |
-| `detect_memory_leaks` | JS heap growth between snapshots |
-| `get_pattern_history` | Replay last detection run without re-collecting |
-
-Every tool returns a **human-readable report** with the pattern, counts, timestamps, and a specific `💡 Suggestion`.
-
----
-
-## Quick start
-
-### 1. Start Chrome with remote debugging
-
-```bash
-open -a "Google Chrome" --args --remote-debugging-port=9222
-# Linux: google-chrome --remote-debugging-port=9222
-# Windows: chrome.exe --remote-debugging-port=9222
-```
-
-### 2. Add to your MCP client
-
-No install needed — `npx` handles it automatically.
-
-**VS Code (`.vscode/mcp.json` or user `settings.json`):**
-```json
-{
-  "servers": {
-    "chrome-devtools-pattern-detector": {
-      "type": "stdio",
-      "command": "npx",
-      "args": ["-y", "chrome-devtools-pattern-detector"]
-    }
-  }
-}
-```
-
-**Kiro (`.kiro/settings/mcp.json`):**
 ```json
 {
   "mcpServers": {
-    "chrome-devtools-pattern-detector": {
-      "command": "npx",
-      "args": ["-y", "chrome-devtools-pattern-detector"]
+    "pattern-detector": {
+      "command": "node",
+      "args": ["/absolute/path/chrome-devtools-pattern-detector/mcp-server.js"],
+      "env": {
+        "PATTERN_DETECTOR_BROWSER_URL": "http://127.0.0.1:9222"
+      }
     }
   }
 }
 ```
 
-**Cursor / Claude Desktop (`mcp.json`):**
+Run `npm ci` in the checkout first. Version 1.1.0 is not yet published; `npx chrome-devtools-pattern-detector` currently resolves the published version, not this candidate.
+
+## Inspection workflow
+
+1. Ask the MCP client to run `detect_console_patterns` with `page_url` set to the exact URL of your open page. This establishes the persistent DevTools connection.
+2. Reproduce the behavior in the browser.
+3. Run the relevant detector again. Repeat inspections replace console/network snapshots instead of counting the same records twice.
+
+Example tool arguments:
+
 ```json
-{
-  "mcpServers": {
-    "chrome-devtools-pattern-detector": {
-      "command": "npx",
-      "args": ["-y", "chrome-devtools-pattern-detector"]
-    }
-  }
-}
+{"page_url":"http://localhost:3000/","threshold":3,"format":"json"}
 ```
 
-### 4. Ask your AI assistant
+Use `page_url` for reliable targeting. It must match exactly one open tab, including query and fragment. `page_id` can disambiguate duplicate URLs; the returned MCP `_meta.pageId` identifies the inspected tab within this detector's DevTools session. IDs from a separate DevTools server are not guaranteed to match. With neither argument, the adapter uses its upstream session's selected page, which may differ from the foreground browser tab. It does not select the last tab or change tabs automatically. Navigation during collection is an error; retry after the page settles.
 
-```
-Detect console error patterns on the open tab
-Check for slow network requests on this page
-Are there any Core Web Vitals regressions vs baseline?
-```
+The upstream connection stays open between requests and closes when this MCP server closes. Earlier console/network activity may be unavailable: connect before reproducing the problem. Restart the MCP server if its Chrome connection is lost.
 
----
+## Tools
 
-## How it works
+All detectors accept `page_url`, optional `page_id`, `collect_fresh` (default `true`), and `format` (`text` or `json`). Thresholds must be nonnegative.
 
-Each tool reads from `window.__*` globals injected by a capturing-phase script rather than relying on Chrome DevTools MCP's raw data (which lacks timing, resource errors, and vitals). This means **all 6 detection patterns work without any changes to chrome-devtools-mcp**.
+| Tool | Signal and defaults |
+| --- | --- |
+| `detect_console_patterns` | Repeated error messages; `threshold: 3` |
+| `detect_network_patterns` | Resource Timing entries exceeding `threshold_ms: 2000`, `min_occurrences: 3` |
+| `detect_failed_requests` | Repeated HTTP 4xx/5xx or transport failures; `min_occurrences: 2` |
+| `detect_resource_failures` | Failed image, stylesheet and script requests; `min_occurrences: 2` |
+| `detect_performance_degradation` | LCP/FCP/CLS change against the exact URL's baseline; `lcp_threshold_ms: 1000`, `fcp_threshold_ms: 500`, `cls_threshold: 0.1`; optional `reset_baseline` |
+| `detect_memory_leaks` | Compatibility tool name; reports **heap growth**, not a confirmed leak. Requires at least two inspections on one navigation; `growth_threshold_mb: 10`, `growth_threshold_pct: 20` |
+| `get_pattern_history` | Last saved console-pattern result for required `page_url`; no browser connection |
 
-```
-MCP Client (VS Code / Cursor / Claude Desktop)
-  │
-  ▼  calls detect_*
-chrome-devtools-pattern-detector (this server)
-  │
-  ▼  evaluate_script → window.__networkLog / __webVitals / __resourceErrors / __memorySnapshots
-Chrome DevTools MCP
-  │
-  ▼
-Your open Chrome tab
-```
+For cached inspection, supply both `collect_fresh: false` and `page_url`. Cached observations do not prove the page is currently healthy. A failed fresh collection returns `isError: true`; it never substitutes old observations. MCP `_meta` records the page, collection mode, and coverage limitations. Text responses also identify fresh versus cached inspection.
 
-The `test-page.html` included in this repo injects all required globals and provides buttons to trigger each pattern type for local validation.
+## Coverage and interpretation
 
----
+- Console/network results cover retained DevTools records since attachment, not a complete historical log. Observation timestamps are collection times, not original event times. Console locations currently identify the inspected page, not a source-code line.
+- Timing uses the browser's current Resource Timing buffer; evicted entries and cross-origin restrictions limit coverage. Method and status are left unknown rather than inferred from timing data.
+- Performance observers use buffered entries where available and continue observing after first inspection. LCP/CLS may still change, and earlier evicted entries may be absent. Compare equivalent page states. FCP and TTFB are supporting metrics; this is not a complete Core Web Vitals audit (INP is not implemented).
+- Heap samples use Chrome's approximate `performance.memory`, which may be quantized or unavailable. At most 120 samples are retained for the current navigation. Growth can be legitimate allocation; use heap profiling to investigate. JSON findings use `type: "heap_growth"`.
+- Suggestions are rules of thumb, not established causes. No patterns above a threshold does not prove the absence of a problem.
 
-## Tools reference
+## Local state
 
-### `detect_console_patterns`
-Groups console errors by message. Flags any message appearing ≥ `threshold` times (default: 3).
+State is keyed by a SHA-256 hash of the full page URL. Observations, the latest console result, and performance baselines are kept separately per URL; heap series reset on navigation. Tabs sharing a URL share the same saved baseline/cache. Cached mode reads that URL's last stored result, not a specific tab.
 
-```
-⚠️  DETECTED ERROR PATTERNS
+Default state location:
 
-Pattern 1: Repeated Console Error
-Message: TypeError: Cannot read properties of null (reading 'id')
-Count: 5 occurrences
-💡 Suggestion: Consider adding null check before accessing .id property
-```
+- macOS: `~/Library/Application Support/chrome-devtools-pattern-detector`
+- Other platforms: `$XDG_STATE_HOME/chrome-devtools-pattern-detector`, or `~/.local/state/chrome-devtools-pattern-detector`
+- Override: `PATTERN_DETECTOR_STATE_DIR`
 
-### `detect_network_patterns`
-Uses the Resource Timing API (`performance.getEntriesByType('resource')`) to find endpoints with average response time above `threshold_ms` (default: 2000ms).
+These files may contain URLs and console messages. They stay on disk until removed; there is no automatic age-based deletion. Stop the server before deleting its state directory to clear observations and baselines. Legacy 1.0.x files inside the installed package are not imported automatically because their page provenance is not reliable.
 
-### `detect_failed_requests`
-Reads `window.__networkLog` (populated by a fetch interceptor on the page). Groups 4xx/5xx failures by URL + status code with status-specific suggestions (401 → auth, 404 → path, 500 → server).
+## Development and verification
 
-### `detect_performance_degradation`
-Reads `window.__webVitals` (PerformanceObserver at page load). First call saves a baseline; subsequent calls compare LCP, FCP, and CLS against it and report regressions above configurable thresholds.
-
-```
-⚠️  DETECTED PERFORMANCE DEGRADATION
-
-Regression 1: LCP
-Baseline : 56ms
-Current  : 4056ms
-Delta    : +4000ms (threshold: 1000ms)
-💡 Suggestion: Critical LCP regression — check for new render-blocking resources
+```sh
+npm ci
+npm test
+npm run test:smoke
+npm run test:live
+npm audit --omit=dev
+npm pack --dry-run
 ```
 
-### `detect_resource_failures`
-Captures `window.__resourceErrors` via a capturing-phase `error` listener (catches `<img>`, `<link>`, `<script>` load failures). Groups by normalized URL, strips cache-busting query params.
+Unit tests cover adapter formats, pagination, errors and page identity. The smoke test exercises all seven tools with isolated cached state and checks that stdout remains MCP JSON. The live test launches a separate headless Chrome and ordinary local HTTP fixture, exercises fresh collection and cache isolation, then removes its temporary profile and state. Set `CHROME_PATH` when Chrome is not at the platform default. It never needs the demo's globals or your normal browser profile.
 
-### `detect_memory_leaks`
-Reads `window.__memorySnapshots`. Uses an explicit allocation counter (`__allocatedLeakMb`) as the primary signal since Chrome's `performance.memory` API quantizes readings for privacy. Flags growth exceeding `growth_threshold_mb` (default: 10MB) or `growth_threshold_pct` (default: 20%).
+`test-page.html` remains an optional manual demonstration. Older phase documents and `live-test-p4.mjs`/`live-test-p6.mjs` describe the original instrumented demo and are not release acceptance tests.
 
----
+See [CHANGELOG.md](CHANGELOG.md) for compatibility changes and [PHASE7-ROADMAP.md](PHASE7-ROADMAP.md) for remaining work.
 
-## Test page
-
-Open `test-page.html` in Chrome to trigger each pattern type with a button click:
-
-- Trigger 5× repeated null error
-- Trigger 4× slow requests (~2.5s each via httpbin)
-- Trigger 4×404, 2×500, 2×403 failed requests
-- Simulate LCP/FCP/CLS degradation vs baseline
-- Inject broken `<img>`, `<link>`, `<script>` assets
-- Allocate ~25MB of detached DOM + string buffers
-
----
-
-## Smoke test
-
-```bash
-node smoke-test-rpc.js
-# Expected: ✅ All smoke checks passed (7 tools)
-```
-
----
-
-## Requirements
-
-- Node.js ≥ 18
-- Chrome with `--remote-debugging-port=9222`
-- An MCP client (VS Code Copilot, Cursor, Claude Desktop)
-
-This server connects to `chrome-devtools-mcp` automatically via `npx -y chrome-devtools-mcp@latest`. No separate install needed.
-
----
-
-## License
-
-MIT
+MIT license · [jptrp on GitHub](https://github.com/jptrp/chrome-devtools-pattern-detector)

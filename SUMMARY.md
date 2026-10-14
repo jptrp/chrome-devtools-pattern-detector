@@ -1,3 +1,5 @@
+> Historical 1.0.x document. For the current release candidate, use [README.md](README.md) and [CHANGELOG.md](CHANGELOG.md).
+
 # Chrome DevTools Pattern Detector - Final Deliverable
 
 **Created:** April 7, 2026  

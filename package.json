@@ -1,8 +1,8 @@
 {
   "name": "chrome-devtools-pattern-detector",
-  "version": "1.0.4",
+  "version": "1.1.0",
   "type": "module",
-  "description": "MCP server that adds a pattern detection intelligence layer on top of Chrome DevTools MCP. Detects repeated console errors, slow/failed network requests, Core Web Vitals regressions, broken resource loads, and memory leaks — with actionable suggestions.",
+  "description": "MCP server for repeated console errors, slow and failed requests, page performance regressions, broken assets, and approximate heap growth.",
   "main": "mcp-server.js",
   "bin": {
     "chrome-devtools-pattern-detector": "mcp-server.js"
@@ -12,13 +12,14 @@
     "mcp-integration.js",
     "test-page.html",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "start": "node mcp-server.js",
     "test:smoke": "node smoke-test-rpc.js",
-    "test:live:p4": "node live-test-p4.mjs",
-    "test:live:p6": "node live-test-p6.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "test:live": "node tests/live.mjs"
   },
   "keywords": [
     "mcp",
@@ -46,6 +47,6 @@
     "@modelcontextprotocol/sdk": "^1.29.0"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": "^20.19.0 || ^22.12.0 || >=23"
   }
 }

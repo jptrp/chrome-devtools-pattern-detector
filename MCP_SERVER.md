@@ -1,3 +1,5 @@
+> Historical 1.0.x document. For the current release candidate, use [README.md](README.md) and [CHANGELOG.md](CHANGELOG.md).
+
 # MCP Server Configuration
 
 This directory contains a working MCP server that exposes pattern detection intelligence to any MCP client.
